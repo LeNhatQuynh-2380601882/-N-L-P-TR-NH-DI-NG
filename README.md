@@ -9,10 +9,13 @@
 
 > Cập nhật thường xuyên sau mỗi Pull Request được merge để đối chiếu khi bảo vệ cuối kỳ. Xem quy trình làm việc chi tiết tại [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-| MSSV | Họ và Tên | Công việc đã thực hiện | Pull Requests |
-| :--- | :--- | :--- | :--- |
-| `<MSSV_1>` | `<Họ và Tên 1>` | *(Ví dụ: Thiết kế UI Auth & Home, thiết lập kiến trúc & routing)* | `#1`, `#3` |
-| `<MSSV_2>` | `<Họ và Tên 2>` | *(Ví dụ: Xây dựng Model, State Management, CRUD SQLite/Firebase & Test)* | `#2`, `#4` |
+| MSSV | Họ và Tên | Email liên hệ | Công việc đã thực hiện | Pull Requests |
+| :--- | :--- | :--- | :--- | :--- |
+| 2280601221 | Phạm Mạnh Trí Huy | `trihuy507@gmail.com` | *(Chưa phân công)* | - |
+| 2380600411 | Đặng Tấn Đạt | `dangtandat1107@gmail.com` | *(Chưa phân công)* | - |
+| 2380601760 | Trương Hồng Phúc | `binacany@gmail.com` | *(Chưa phân công)* | - |
+| 2380600781 | Phan Quốc Hùng | `phanquochung0916@gmail.com` | *(Chưa phân công)* | - |
+| 2380601882 | Lê Nhật Quỳnh | `lnhat4589@gmail.com` | Khởi tạo repo, cấu hình `.gitignore` & quy trình Git | - |
 
 ---
 
