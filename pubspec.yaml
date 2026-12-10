@@ -1,5 +1,5 @@
-name: ten_app
-description: "A new Flutter project."
+name: handspeak_mobile_app
+description: "HandSpeak - Ứng dụng hỗ trợ giao tiếp bằng ngôn ngữ ký hiệu và cẩm nang ngôn ngữ cơ thể."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -30,11 +30,18 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  material_ui: ^1.1.0
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  provider: ^6.1.5+1
+  sqflite: ^2.4.6
+  path: ^1.9.1
+  camera: ^0.12.2
+  flutter_tts: ^4.2.5
+  audioplayers: ^6.8.1
+  vibration: ^3.3.0
+  permission_handler: ^13.1.1
 
 dev_dependencies:
   flutter_test:
@@ -57,6 +64,10 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/images/
+    - assets/sounds/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

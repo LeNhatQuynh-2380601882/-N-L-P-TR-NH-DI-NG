@@ -66,10 +66,25 @@ ios/.symlinks/
 ios/Flutter/Flutter.framework
 ios/Flutter/Flutter.podspec
 
-# Environment variables & secrets
+# Bảo mật
 .env
 .env.*
 !.env.example
+*.jks
+*.keystore
+android/key.properties
+key.properties
+
+# File build & archive
+build/
+*.apk
+*.aab
+*.ipa
+*.jar
+*.zip
+app.*.symbols
+app.*.map.json
+
 
 # Desktop ephemeral generated files
 **/Flutter/ephemeral/
