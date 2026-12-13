@@ -46,27 +46,60 @@ class DatabaseHelper {
 
   Future<void> seedInitialData() async {
     final db = await database;
-    final soChuDe = Sqflite.firstIntValue(
-          await db.rawQuery('SELECT COUNT(*) FROM ${TenBang.chuDe}'),
+    final soKyHieu = Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM ${TenBang.kyHieu}'),
         ) ??
         0;
-    if (soChuDe > 0) return;
+    final soQuiz = Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM ${TenBang.cauHoiQuiz}'),
+        ) ??
+        0;
+    if (soKyHieu >= SeedData.kyHieu.length &&
+        soQuiz >= SeedData.cauHoiQuiz.length) {
+      return;
+    }
+
+    final existingBuocKyHieuRows = await db.rawQuery(
+      'SELECT DISTINCT MaKyHieu FROM ${TenBang.buocThucHien}',
+    );
+    final kyHieuDaCoBuoc = existingBuocKyHieuRows
+        .map((row) => row['MaKyHieu'])
+        .whereType<int>()
+        .toSet();
 
     final batch = db.batch();
     for (final item in SeedData.nguoiDung) {
-      batch.insert(TenBang.nguoiDung, item.toMap());
+      batch.insert(
+        TenBang.nguoiDung,
+        item.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
     }
     for (final item in SeedData.chuDe) {
-      batch.insert(TenBang.chuDe, item.toMap());
+      batch.insert(
+        TenBang.chuDe,
+        item.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
     }
     for (final item in SeedData.kyHieu) {
-      batch.insert(TenBang.kyHieu, item.toMap());
+      batch.insert(
+        TenBang.kyHieu,
+        item.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
     }
     for (final item in SeedData.buocThucHien) {
-      batch.insert(TenBang.buocThucHien, item.toMap());
+      if (!kyHieuDaCoBuoc.contains(item.maKyHieu)) {
+        batch.insert(TenBang.buocThucHien, item.toMap());
+      }
     }
     for (final item in SeedData.cauHoiQuiz) {
-      batch.insert(TenBang.cauHoiQuiz, item.toMap());
+      batch.insert(
+        TenBang.cauHoiQuiz,
+        item.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
     }
     await batch.commit(noResult: true);
   }
