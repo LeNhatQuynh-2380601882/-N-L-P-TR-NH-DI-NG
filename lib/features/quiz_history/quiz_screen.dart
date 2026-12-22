@@ -45,7 +45,9 @@ class _QuizScreenState extends State<QuizScreen> {
   ];
 
   _PracticeMode _mode = _PracticeMode.none;
-  int _activeTopicId = 1;
+  /// Số câu đã làm / làm đúng của phiên hiện tại, tách theo MaChuDe.
+  final Map<int, int> _totalByTopic = {};
+  final Map<int, int> _correctByTopic = {};
   bool _completed = false;
 
   // --- Trạng thái CAMERA_PRACTICE ---
@@ -64,15 +66,31 @@ class _QuizScreenState extends State<QuizScreen> {
   String? _selectedAnswer;
   bool _loadingQuiz = false;
 
-  void _startCameraSession(
-    List<GestureTemplate> templates, {
-    required int topicId,
-  }) {
+  void _resetTopicStats() {
+    _totalByTopic.clear();
+    _correctByTopic.clear();
+  }
+
+  void _recordAnswer(int topicId, bool correct) {
+    _totalByTopic[topicId] = (_totalByTopic[topicId] ?? 0) + 1;
+    _correctByTopic[topicId] =
+        (_correctByTopic[topicId] ?? 0) + (correct ? 1 : 0);
+  }
+
+  int _topicOfTemplate(GestureTemplate template) {
+    for (final item in SeedData.kyHieu) {
+      if (item.maNhanDienAI == template.maNhanDienAI) return item.maChuDe;
+    }
+    return 1;
+  }
+
+  void _startCameraSession(List<GestureTemplate> templates) {
     _advanceTimer?.cancel();
+    _resetTopicStats();
     setState(() {
       _mode = _PracticeMode.cameraPractice;
-      _cameraSession = templates;
-      _activeTopicId = topicId;
+      // Yêu cầu ký hiệu theo thứ tự ngẫu nhiên.
+      _cameraSession = List.of(templates)..shuffle();
       _currentIndex = 0;
       _passedCount = 0;
       _bestScoreSum = 0;
@@ -125,10 +143,10 @@ class _QuizScreenState extends State<QuizScreen> {
     }
 
     if (!mounted) return;
+    _resetTopicStats();
     setState(() {
       _loadingQuiz = false;
       _mode = _PracticeMode.imageQuiz;
-      _activeTopicId = 1;
       _quizQuestions = questions;
       _kyHieuById = kyHieuMap;
       _currentIndex = 0;
@@ -161,6 +179,7 @@ class _QuizScreenState extends State<QuizScreen> {
     final best = result.percentage > _currentBestScore
         ? result.percentage
         : _currentBestScore;
+    _recordAnswer(_topicOfTemplate(_cameraSession[_currentIndex]), true);
     setState(() {
       _passedCount++;
       _bestScoreSum += best;
@@ -178,6 +197,7 @@ class _QuizScreenState extends State<QuizScreen> {
   void _skipCurrentCamera() {
     _advanceTimer?.cancel();
     _bestScoreSum += _currentBestScore;
+    _recordAnswer(_topicOfTemplate(_cameraSession[_currentIndex]), false);
     _goToNextCameraQuestion();
   }
 
@@ -187,7 +207,7 @@ class _QuizScreenState extends State<QuizScreen> {
         _completed = true;
         _showingSuccessBanner = false;
       });
-      await _savePracticeResult(_cameraSession.length);
+      await _savePracticeResult();
       return;
     }
 
@@ -204,6 +224,7 @@ class _QuizScreenState extends State<QuizScreen> {
     final current = _quizQuestions[_currentIndex];
     final isCorrect =
         optionLetter.toUpperCase() == current.dapAnDung.toUpperCase();
+    _recordAnswer(_kyHieuById[current.maKyHieu]?.maChuDe ?? 1, isCorrect);
     setState(() {
       _selectedAnswer = optionLetter;
       if (isCorrect) {
@@ -215,7 +236,7 @@ class _QuizScreenState extends State<QuizScreen> {
   Future<void> _goToNextQuizQuestion() async {
     if (_currentIndex + 1 >= _quizQuestions.length) {
       setState(() => _completed = true);
-      await _savePracticeResult(_quizQuestions.length);
+      await _savePracticeResult();
       return;
     }
 
@@ -225,19 +246,25 @@ class _QuizScreenState extends State<QuizScreen> {
     });
   }
 
-  Future<void> _savePracticeResult(int totalQuestions) async {
+  /// Mỗi chủ đề có trong phiên được lưu thành một dòng KET_QUA_LUYEN_TAP.
+  Future<void> _savePracticeResult() async {
     try {
       final db = await DatabaseHelper.instance.database;
-      await db.insert(
-        TenBang.ketQuaLuyenTap,
-        KetQuaLuyenTap(
-          maNguoiDung: Session.instance.currentUserId,
-          maChuDe: _activeTopicId,
-          tongSoCau: totalQuestions,
-          soCauDung: _passedCount,
-          thoiGianHoanThanh: DateTime.now(),
-        ).toMap(),
-      );
+      final now = DateTime.now();
+      final batch = db.batch();
+      for (final entry in _totalByTopic.entries) {
+        batch.insert(
+          TenBang.ketQuaLuyenTap,
+          KetQuaLuyenTap(
+            maNguoiDung: Session.instance.currentUserId,
+            maChuDe: entry.key,
+            tongSoCau: entry.value,
+            soCauDung: _correctByTopic[entry.key] ?? 0,
+            thoiGianHoanThanh: now,
+          ).toMap(),
+        );
+      }
+      await batch.commit(noResult: true);
     } catch (e) {
       debugPrint('Lưu kết quả luyện tập thất bại: $e');
     }
@@ -289,7 +316,7 @@ class _QuizScreenState extends State<QuizScreen> {
         badgeText: strings.t('5 khuôn mẫu', '5 templates'),
         buttonLabel: strings.cameraStartBtn,
         buttonIcon: Icons.videocam,
-        onStart: () => _startCameraSession(_coreTemplates, topicId: 1),
+        onStart: () => _startCameraSession(_coreTemplates),
       ),
       _PracticeDeckCard(
         title: strings.cameraExtTitle,
@@ -298,7 +325,7 @@ class _QuizScreenState extends State<QuizScreen> {
         badgeText: strings.t('4 khuôn mẫu', '4 templates'),
         buttonLabel: strings.cameraStartBtn,
         buttonIcon: Icons.videocam,
-        onStart: () => _startCameraSession(_extendedTemplates, topicId: 4),
+        onStart: () => _startCameraSession(_extendedTemplates),
       ),
     ];
 
@@ -386,7 +413,11 @@ class _QuizScreenState extends State<QuizScreen> {
             borderRadius: BorderRadius.circular(4),
           ),
           const SizedBox(height: 16),
-          _QuizVisualCard(kyHieu: kyHieu, template: template),
+          _QuizVisualCard(
+            kyHieu: kyHieu,
+            template: template,
+            revealName: answered,
+          ),
           const SizedBox(height: 16),
           Text(
             question.noiDungCauHoi,
@@ -435,7 +466,9 @@ class _QuizScreenState extends State<QuizScreen> {
                     const SizedBox(height: 6),
                     Text(
                       kyHieu.giaiThichTamLy!,
-                      style: theme.textTheme.bodyMedium,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: Colors.black87,
+                      ),
                     ),
                   ],
                 ],
@@ -601,7 +634,6 @@ class _QuizScreenState extends State<QuizScreen> {
                   } else {
                     _startCameraSession(
                       _cameraSession.isEmpty ? _coreTemplates : _cameraSession,
-                      topicId: _activeTopicId,
                     );
                   }
                 },
@@ -622,10 +654,17 @@ class _QuizScreenState extends State<QuizScreen> {
 }
 
 class _QuizVisualCard extends StatelessWidget {
-  const _QuizVisualCard({required this.kyHieu, required this.template});
+  const _QuizVisualCard({
+    required this.kyHieu,
+    required this.template,
+    required this.revealName,
+  });
 
   final KyHieu? kyHieu;
   final GestureTemplate? template;
+
+  /// Chỉ hiện tên ký hiệu sau khi đã trả lời, tránh lộ đáp án.
+  final bool revealName;
 
   @override
   Widget build(BuildContext context) {
@@ -653,7 +692,7 @@ class _QuizVisualCard extends StatelessWidget {
             )
           else
             _fallbackVisual(theme),
-          if (kyHieu != null)
+          if (kyHieu != null && revealName)
             Positioned(
               left: 12,
               bottom: 10,
@@ -690,7 +729,9 @@ class _QuizVisualCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            kyHieu?.tenKyHieu ?? 'Ký hiệu minh họa',
+            revealName
+                ? kyHieu?.tenKyHieu ?? 'Ký hiệu minh họa'
+                : 'Ký hiệu minh họa',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 16,
@@ -762,7 +803,9 @@ class _QuizOptionTile extends StatelessWidget {
               Expanded(
                 child: Text(
                   text,
-                  style: Theme.of(context).textTheme.bodyLarge,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: bgColor == null ? null : Colors.black87,
+                      ),
                 ),
               ),
               if (answered && isCorrect)
@@ -872,11 +915,15 @@ class _FingerChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14),
+          Icon(icon, size: 14, color: Colors.black87),
           const SizedBox(width: 4),
           Text(
             label,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Colors.black87,
+            ),
           ),
         ],
       ),
