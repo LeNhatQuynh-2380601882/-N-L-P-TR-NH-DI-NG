@@ -307,7 +307,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   trailing: Chip(
                     label: Text(
                       '$percent%',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
                     ),
                     backgroundColor: passed
                         ? const Color(0xFFDCFCE7)
