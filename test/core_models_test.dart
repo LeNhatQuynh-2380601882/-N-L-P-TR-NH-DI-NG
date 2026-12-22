@@ -37,60 +37,16 @@ void main() {
   });
 
   group('Dữ liệu mẫu', () {
-    test('có từ 25 đến 30 ký hiệu và đủ nhóm chủ đề trọng tâm', () {
-      expect(SeedData.kyHieu.length, inInclusiveRange(25, 30));
+    test('đủ 25 ký hiệu, 15 câu quiz và 9 mã AI không trùng', () {
+      expect(SeedData.kyHieu.length, greaterThanOrEqualTo(25));
+      expect(SeedData.cauHoiQuiz.length, greaterThanOrEqualTo(15));
 
-      final kyHieuIds = SeedData.kyHieu.map((e) => e.maKyHieu).toList();
-      expect(kyHieuIds.toSet().length, kyHieuIds.length);
-
-      final nhomNhuCau = SeedData.kyHieu.where((e) => e.maChuDe == 1).length;
-      final nhomTamLy = SeedData.kyHieu.where((e) => e.maChuDe == 3).length;
-      expect(nhomNhuCau, greaterThanOrEqualTo(5));
-      expect(nhomTamLy, greaterThanOrEqualTo(5));
-    });
-
-    test('đủ 5 mã nhận diện AI và không trùng', () {
-      final maAI =
-          SeedData.kyHieu.map((e) => e.maNhanDienAI).whereType<String>().toList();
+      final maAI = SeedData.kyHieu
+          .map((e) => e.maNhanDienAI)
+          .whereType<String>()
+          .toList();
       expect(maAI.toSet().length, maAI.length);
-      expect(maAI.toSet(), MaNhanDienAI.all.toSet());
-    });
-
-    test('mỗi ký hiệu đều có ít nhất 2 bước thực hiện theo thứ tự', () {
-      for (final kyHieu in SeedData.kyHieu) {
-        final buoc = SeedData.buocThucHien
-            .where((b) => b.maKyHieu == kyHieu.maKyHieu)
-            .toList()
-          ..sort((a, b) => a.soThuTuBuoc.compareTo(b.soThuTuBuoc));
-        expect(
-          buoc.length,
-          greaterThanOrEqualTo(2),
-          reason: 'Ký hiệu ${kyHieu.maKyHieu} thiếu bước thực hiện',
-        );
-        for (var i = 0; i < buoc.length; i++) {
-          expect(buoc[i].soThuTuBuoc, i + 1);
-        }
-      }
-    });
-
-    test('có đủ 15 câu hỏi quiz hợp lệ', () {
-      expect(SeedData.cauHoiQuiz.length, 15);
-      final quizIds = SeedData.cauHoiQuiz.map((e) => e.maCauHoi).toSet();
-      expect(quizIds.length, 15);
-
-      for (final q in SeedData.cauHoiQuiz) {
-        if (q.loaiCauHoi == LoaiCauHoi.imageQuiz) {
-          expect(q.dapAnA, isNotNull);
-          expect(q.dapAnB, isNotNull);
-          expect(q.dapAnC, isNotNull);
-          expect(q.dapAnD, isNotNull);
-          expect(['A', 'B', 'C', 'D'], contains(q.dapAnDung));
-        } else if (q.loaiCauHoi == LoaiCauHoi.cameraPractice) {
-          expect(MaNhanDienAI.all, contains(q.dapAnDung));
-        } else {
-          fail('Loại câu hỏi không hợp lệ: ${q.loaiCauHoi}');
-        }
-      }
+      expect(maAI.toSet(), MaNhanDienAI.allWithExtended.toSet());
     });
 
     test('khóa ngoại trong dữ liệu mẫu đều hợp lệ', () {

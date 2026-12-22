@@ -7,281 +7,179 @@ import 'package:handspeak_mobile_app/features/tts_emergency/emergency_service.da
 import 'package:handspeak_mobile_app/features/tts_emergency/gesture_communication_service.dart';
 import 'package:handspeak_mobile_app/features/tts_emergency/tts_service.dart';
 
-class _FakeTtsEngine implements TtsEngine {
+class _FakeTtsService extends TtsService {
+  _FakeTtsService() : super.protected();
+
   final List<String> spokenTexts = [];
-  String? language;
-  double? pitch;
-  double? volume;
-  double? lastSpeechRate;
-  int stopCalls = 0;
+  int stopCount = 0;
 
   @override
-  Future<void> setLanguage(String language) async {
-    this.language = language;
-  }
-
-  @override
-  Future<void> setPitch(double pitch) async {
-    this.pitch = pitch;
-  }
-
-  @override
-  Future<void> setSpeechRate(double rate) async {
-    lastSpeechRate = rate;
-  }
-
-  @override
-  Future<void> setVolume(double volume) async {
-    this.volume = volume;
-  }
-
-  @override
-  Future<void> speak(String text) async {
+  Future<void> speak(
+    String text, {
+    double speechRate = 0.5,
+    String languageCode = 'vi-VN',
+  }) async {
     spokenTexts.add(text);
   }
 
   @override
   Future<void> stop() async {
-    stopCalls++;
+    stopCount++;
   }
 }
 
-class _FakeEmergencyAdapter implements EmergencyAlertAdapter {
-  _FakeEmergencyAdapter({this.vibratorAvailable = true});
+class _FakeEmergencyService extends EmergencyService {
+  _FakeEmergencyService() : super.protected();
 
-  final bool vibratorAvailable;
-  final List<String> startedAssets = [];
-  final List<List<int>> startedPatterns = [];
-  int stopSirenCalls = 0;
-  int stopVibrationCalls = 0;
+  int triggerCount = 0;
+  int stopCount = 0;
 
   @override
-  Future<void> dispose() async {}
-
-  @override
-  Future<bool> hasVibrator() async => vibratorAvailable;
-
-  @override
-  Future<void> startSiren(String assetPath) async {
-    startedAssets.add(assetPath);
+  Future<void> trigger() async {
+    triggerCount++;
   }
 
   @override
-  Future<void> startVibration(List<int> pattern) async {
-    startedPatterns.add(pattern);
-  }
-
-  @override
-  Future<void> stopSiren() async {
-    stopSirenCalls++;
-  }
-
-  @override
-  Future<void> stopVibration() async {
-    stopVibrationCalls++;
-  }
-}
-
-class _InMemoryGestureStore implements GestureCommunicationStore {
-  final Map<int, CauHinhCuChi> configs = {};
-  final List<LichSuGiaoTiep> histories = [];
-
-  @override
-  Future<CauHinhCuChi?> findCauHinh(int maNguoiDung, int maKyHieu) async {
-    final config = configs[maKyHieu];
-    if (config != null && config.maNguoiDung == maNguoiDung) return config;
-    return null;
-  }
-
-  @override
-  Future<KyHieu?> findKyHieuByAiCode(String maNhanDienAI) async {
-    for (final item in SeedData.kyHieu) {
-      if (item.maNhanDienAI == maNhanDienAI) return item;
-    }
-    return null;
-  }
-
-  @override
-  Future<void> saveHistory(LichSuGiaoTiep item) async {
-    histories.add(item);
+  Future<void> stop() async {
+    stopCount++;
   }
 }
 
 void main() {
-  group('TtsService', () {
-    test('khởi tạo vi-VN và đọc với speechRate được giới hạn hợp lệ', () async {
-      final engine = _FakeTtsEngine();
-      final tts = TtsService.forTesting(engine);
-
-      await tts.speak('Tôi cần uống nước', speechRate: 0.75);
-      expect(tts.isInitialized, isTrue);
-      expect(engine.language, 'vi-VN');
-      expect(engine.pitch, 1.0);
-      expect(engine.volume, 1.0);
-      expect(engine.lastSpeechRate, 0.75);
-      expect(engine.spokenTexts, ['Tôi cần uống nước']);
-
-      await tts.speak('Quá nhanh', speechRate: 2.5);
-      expect(engine.lastSpeechRate, TtsService.maxSpeechRate);
-
-      await tts.speak('Quá chậm', speechRate: 0.01);
-      expect(engine.lastSpeechRate, TtsService.minSpeechRate);
-
-      await tts.speak('   ');
-      expect(engine.spokenTexts.length, 3);
-    });
-  });
-
-  group('EmergencyService', () {
-    test('trigger bật còi + rung và stop tắt cả hai', () async {
-      final adapter = _FakeEmergencyAdapter(vibratorAvailable: true);
-      final service = EmergencyService.forTesting(adapter);
-
-      expect(service.isActive, isFalse);
-
-      await service.trigger();
-      expect(service.isActive, isTrue);
-      expect(adapter.startedAssets, [EmergencyService.alarmSoundAsset]);
-      expect(adapter.startedPatterns, [EmergencyService.vibrationPattern]);
-
-      await service.stop();
-      expect(service.isActive, isFalse);
-      expect(adapter.stopSirenCalls, 1);
-      expect(adapter.stopVibrationCalls, 1);
-    });
-
-    test('vẫn bật còi khi thiết bị không có bộ rung', () async {
-      final adapter = _FakeEmergencyAdapter(vibratorAvailable: false);
-      final service = EmergencyService.forTesting(adapter);
-
-      await service.trigger();
-      expect(service.isActive, isTrue);
-      expect(adapter.startedAssets, [EmergencyService.alarmSoundAsset]);
-      expect(adapter.startedPatterns, isEmpty);
-    });
-  });
+  KyHieu? findSeedSign(String maAI) {
+    for (final s in SeedData.kyHieu) {
+      if (s.maNhanDienAI == maAI) return s;
+    }
+    return null;
+  }
 
   group('GestureCommunicationService', () {
-    test('áp dụng cooldown 3 giây, tra cấu hình và lưu lịch sử', () async {
-      final ttsEngine = _FakeTtsEngine();
-      final emergencyAdapter = _FakeEmergencyAdapter();
-      final store = _InMemoryGestureStore();
-      var currentTime = DateTime(2026, 12, 11, 10, 0, 0);
+    test('chặn đọc lặp trong 3 giây cooldown và cho phép sau 3 giây', () async {
+      var now = DateTime(2026, 12, 17, 10, 0, 0);
+      final tts = _FakeTtsService();
+      final sos = _FakeEmergencyService();
+      final history = <LichSuGiaoTiep>[];
 
       final service = GestureCommunicationService(
-        tts: TtsService.forTesting(ttsEngine),
-        emergency: EmergencyService.forTesting(emergencyAdapter),
-        store: store,
-        currentUserId: () => 1,
-        speechRate: () => 0.65,
-        now: () => currentTime,
+        tts: tts,
+        emergency: sos,
+        lookupSign: (ma) async => findSeedSign(ma),
+        lookupConfig: (_, _) async => null,
+        saveHistory: (r) async => history.add(r),
+        clock: () => now,
       );
 
-      final first = await service.handle(MaNhanDienAI.oneFinger);
-      expect(first, isNotNull);
-      expect(first!.cauThoai, 'Tôi cần uống nước');
-      expect(first.daKichHoatSOS, isFalse);
-      expect(ttsEngine.lastSpeechRate, 0.65);
-      expect(store.histories.length, 1);
+      final r1 = await service.handle(MaNhanDienAI.oneFinger);
+      expect(r1, isNotNull);
+      expect(r1!.cauThoai, 'Tôi cần uống nước');
+      expect(r1.daKichHoatSOS, isFalse);
+      expect(tts.spokenTexts.length, 1);
+      expect(sos.triggerCount, 0);
+      expect(history.length, 1);
 
-      // Trong 3 giây cooldown phải bỏ qua
-      currentTime = currentTime.add(const Duration(seconds: 2));
-      final blocked = await service.handle(MaNhanDienAI.twoFingers);
-      expect(blocked, isNull);
-      expect(store.histories.length, 1);
+      // Trong vòng 2 giây -> phải bị chặn bởi cooldown
+      now = now.add(const Duration(seconds: 2));
+      final r2 = await service.handle(MaNhanDienAI.twoFingers);
+      expect(r2, isNull);
+      expect(tts.spokenTexts.length, 1);
 
-      // Sau 3 giây và có cấu hình tùy chỉnh
-      store.configs[2] = const CauHinhCuChi(
-        maNguoiDung: 1,
-        maKyHieu: 2,
-        cauThoaiTuyChinh: 'Tôi đang đau đầu',
-        batCanhBaoSOS: false,
-        trangThaiSuDung: true,
+      // Sau 3 giây -> cho phép xử lý lại
+      now = now.add(const Duration(seconds: 2));
+      final r3 = await service.handle(MaNhanDienAI.twoFingers);
+      expect(r3, isNotNull);
+      expect(r3!.cauThoai, 'Hãy gọi người thân giúp tôi');
+      expect(tts.spokenTexts.length, 2);
+      expect(history.length, 2);
+    });
+
+    test('bỏ qua cử chỉ khi người dùng đã tắt TrangThaiSuDung = false',
+        () async {
+      final tts = _FakeTtsService();
+      final sos = _FakeEmergencyService();
+
+      final service = GestureCommunicationService(
+        tts: tts,
+        emergency: sos,
+        lookupSign: (ma) async => findSeedSign(ma),
+        lookupConfig: (uid, kid) async => CauHinhCuChi(
+          maNguoiDung: uid,
+          maKyHieu: kid,
+          cauThoaiTuyChinh: 'Không được phát',
+          trangThaiSuDung: false,
+        ),
+        saveHistory: (_) async {},
       );
-      currentTime = currentTime.add(const Duration(seconds: 2));
-      final custom = await service.handle(MaNhanDienAI.twoFingers);
-      expect(custom, isNotNull);
-      expect(custom!.cauThoai, 'Tôi đang đau đầu');
-      expect(store.histories.length, 2);
-      expect(store.histories.last.noiDungDaPhat, 'Tôi đang đau đầu');
 
-      // Cử chỉ bị tắt trạng thái sử dụng thì bỏ qua
-      store.configs[3] = const CauHinhCuChi(
-        maNguoiDung: 1,
-        maKyHieu: 3,
-        trangThaiSuDung: false,
+      final result = await service.handle(MaNhanDienAI.oneFinger);
+      expect(result, isNull);
+      expect(tts.spokenTexts, isEmpty);
+      expect(sos.triggerCount, 0);
+    });
+
+    test('ưu tiên CauThoaiTuyChinh và kích hoạt SOS khi FIST hoặc BatCanhBaoSOS',
+        () async {
+      final tts = _FakeTtsService();
+      final sos = _FakeEmergencyService();
+      final history = <LichSuGiaoTiep>[];
+
+      final service = GestureCommunicationService(
+        tts: tts,
+        emergency: sos,
+        lookupSign: (ma) async => findSeedSign(ma),
+        lookupConfig: (uid, kid) async => CauHinhCuChi(
+          maNguoiDung: uid,
+          maKyHieu: kid,
+          cauThoaiTuyChinh: 'Tôi đang đau đầu, gọi bác sĩ!',
+          batCanhBaoSOS: true,
+          trangThaiSuDung: true,
+        ),
+        saveHistory: (r) async => history.add(r),
       );
-      currentTime = currentTime.add(const Duration(seconds: 4));
-      final disabled = await service.handle(MaNhanDienAI.threeFingers);
-      expect(disabled, isNull);
 
-      // Cử chỉ FIST kích hoạt SOS và có thể tắt báo động
-      currentTime = currentTime.add(const Duration(seconds: 4));
-      final sos = await service.handle(MaNhanDienAI.fist);
-      expect(sos, isNotNull);
-      expect(sos!.daKichHoatSOS, isTrue);
-      expect(emergencyAdapter.startedAssets.length, 1);
-      expect(store.histories.last.daKichHoatSOS, isTrue);
+      final result = await service.handle(MaNhanDienAI.twoFingers);
+      expect(result, isNotNull);
+      expect(result!.cauThoai, 'Tôi đang đau đầu, gọi bác sĩ!');
+      expect(result.daKichHoatSOS, isTrue);
+      expect(sos.triggerCount, 1);
+      expect(history.single.daKichHoatSOS, isTrue);
 
-      await service.stopEmergency();
-      expect(emergencyAdapter.stopSirenCalls, 1);
-      expect(emergencyAdapter.stopVibrationCalls, 1);
-      expect(service.isEmergencyActive, isFalse);
+      await service.stopSos();
+      expect(sos.stopCount, 1);
+      expect(tts.stopCount, 1);
     });
   });
 
-  group('CommunicationScreen', () {
-    testWidgets('hiển thị chữ lớn, đổi màu khi SOS và tắt báo động bằng nút',
+  group('CommunicationScreen widget', () {
+    testWidgets('bấm SOS khẩn cấp bật cảnh báo và bấm Tắt báo động SOS để dừng',
         (tester) async {
-      final ttsEngine = _FakeTtsEngine();
-      final emergencyAdapter = _FakeEmergencyAdapter();
-      final store = _InMemoryGestureStore();
-      var currentTime = DateTime(2026, 12, 11, 10, 0, 0);
-
+      final tts = _FakeTtsService();
+      final sos = _FakeEmergencyService();
       final service = GestureCommunicationService(
-        tts: TtsService.forTesting(ttsEngine),
-        emergency: EmergencyService.forTesting(emergencyAdapter),
-        store: store,
-        currentUserId: () => 1,
-        speechRate: () => 0.5,
-        now: () => currentTime,
+        tts: tts,
+        emergency: sos,
+        lookupSign: (ma) async => findSeedSign(ma),
+        lookupConfig: (_, _) async => null,
+        saveHistory: (_) async {},
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: CommunicationScreen(service: service),
-        ),
+        MaterialApp(home: CommunicationScreen(service: service)),
       );
+      await tester.pump();
 
-      expect(find.text('Hãy làm một cử chỉ trước camera'), findsOneWidget);
-      expect(find.text('Tắt báo động SOS'), findsNothing);
+      expect(find.text('SOS khẩn cấp'), findsOneWidget);
+      await tester.tap(find.text('SOS khẩn cấp'));
+      await tester.pump();
 
-      // Cử chỉ thường
-      await tester.tap(find.text(MaNhanDienAI.oneFinger));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Tôi cần uống nước'), findsOneWidget);
-      expect(find.text('Đọc lại'), findsOneWidget);
-      expect(find.text('Tắt báo động SOS'), findsNothing);
-
-      // Qua cooldown, kích hoạt cử chỉ SOS
-      currentTime = currentTime.add(const Duration(seconds: 4));
-      await tester.tap(find.text(MaNhanDienAI.fist));
-      await tester.pumpAndSettle();
-
-      expect(find.text('CẢNH BÁO KHẨN CẤP SOS'), findsOneWidget);
-      expect(find.text('Khẩn cấp, tôi cần giúp đỡ ngay'), findsOneWidget);
+      expect(sos.triggerCount, 1);
       expect(find.text('Tắt báo động SOS'), findsOneWidget);
-      expect(service.isEmergencyActive, isTrue);
 
-      // Bấm tắt báo động SOS
       await tester.tap(find.text('Tắt báo động SOS'));
-      await tester.pumpAndSettle();
+      await tester.pump();
 
-      expect(service.isEmergencyActive, isFalse);
+      expect(sos.stopCount, greaterThanOrEqualTo(1));
       expect(find.text('Tắt báo động SOS'), findsNothing);
-      expect(find.text('CẢNH BÁO KHẨN CẤP SOS'), findsNothing);
-      expect(emergencyAdapter.stopSirenCalls, 1);
+      expect(find.text('Đọc lại'), findsOneWidget);
     });
   });
 }

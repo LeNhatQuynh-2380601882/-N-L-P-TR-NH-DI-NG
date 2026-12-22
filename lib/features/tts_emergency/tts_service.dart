@@ -1,128 +1,59 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
-/// Giao diện tối giản bao bọc engine đọc văn bản để dễ kiểm thử.
-abstract interface class TtsEngine {
-  Future<void> setLanguage(String language);
-  Future<void> setPitch(double pitch);
-  Future<void> setVolume(double volume);
-  Future<void> setSpeechRate(double rate);
-  Future<void> speak(String text);
-  Future<void> stop();
-}
-
-class _FlutterTtsEngine implements TtsEngine {
-  FlutterTts? _tts;
-
-  FlutterTts get _instance => _tts ??= FlutterTts();
-
-  @override
-  Future<void> setLanguage(String language) => _instance.setLanguage(language);
-
-  @override
-  Future<void> setPitch(double pitch) => _instance.setPitch(pitch);
-
-  @override
-  Future<void> setVolume(double volume) => _instance.setVolume(volume);
-
-  @override
-  Future<void> setSpeechRate(double rate) => _instance.setSpeechRate(rate);
-
-  @override
-  Future<void> speak(String text) => _instance.speak(text);
-
-  @override
-  Future<void> stop() => _instance.stop();
-}
-
-/// Dịch vụ chuyển văn bản thành giọng nói tiếng Việt (`vi-VN`).
+/// Dịch vụ chuyển văn bản thành giọng nói (TTS) hỗ trợ đa ngôn ngữ (`vi-VN` / `en-US`)
+/// và xử lý lỗi an toàn khi thiết bị chưa cài gói giọng đọc.
 class TtsService {
-  TtsService._({TtsEngine? engine}) : _engine = engine ?? _FlutterTtsEngine();
+  TtsService._();
 
+  /// Constructor dành cho subclass/mock trong unit test.
   @visibleForTesting
-  factory TtsService.forTesting(TtsEngine engine) => TtsService._(engine: engine);
+  TtsService.protected();
 
   static final TtsService instance = TtsService._();
 
-  static const String defaultLanguage = 'vi-VN';
-  static const double defaultSpeechRate = 0.5;
-  static const double minSpeechRate = 0.1;
-  static const double maxSpeechRate = 1.0;
-
-  final TtsEngine _engine;
+  final FlutterTts _tts = FlutterTts();
   bool _daKhoiTao = false;
-  double _tocDoHienTai = defaultSpeechRate;
+  String _currentLanguage = 'vi-VN';
 
-  bool get isInitialized => _daKhoiTao;
-  double get currentSpeechRate => _tocDoHienTai;
+  String get currentLanguage => _currentLanguage;
 
-  /// Chuẩn hóa tốc độ đọc về khoảng hợp lệ của `flutter_tts` [0.1, 1.0].
-  static double clampSpeechRate(double speechRate) {
-    if (speechRate.isNaN) return defaultSpeechRate;
-    return speechRate.clamp(minSpeechRate, maxSpeechRate).toDouble();
-  }
-
-  /// Khởi tạo bộ đọc tiếng Việt với âm lượng và cao độ chuẩn.
-  Future<void> init() async {
+  Future<void> init({String languageCode = 'vi-VN'}) async {
     try {
-      await _engine.setLanguage(defaultLanguage);
-      await _engine.setPitch(1.0);
-      await _engine.setVolume(1.0);
-      await _engine.setSpeechRate(_tocDoHienTai);
+      await _tts.setLanguage(languageCode);
+      await _tts.setPitch(1.0);
+      _currentLanguage = languageCode;
       _daKhoiTao = true;
-    } on MissingPluginException catch (e) {
-      debugPrint('TTS không khả dụng trên môi trường hiện tại: $e');
-    } on PlatformException catch (e) {
-      debugPrint('Không thể khởi tạo TTS: $e');
+    } catch (e) {
+      debugPrint('Khởi tạo TTS ($languageCode) thất bại: $e');
     }
   }
 
-  /// Cập nhật tốc độ đọc hiện tại.
-  Future<void> setSpeechRate(double speechRate) async {
-    final tocDoHopLe = clampSpeechRate(speechRate);
-    _tocDoHienTai = tocDoHopLe;
-    if (!_daKhoiTao) await init();
-    try {
-      await _engine.setSpeechRate(tocDoHopLe);
-    } on MissingPluginException catch (e) {
-      debugPrint('TTS không khả dụng khi đặt tốc độ đọc: $e');
-    } on PlatformException catch (e) {
-      debugPrint('Không thể đặt tốc độ đọc TTS: $e');
-    }
-  }
-
-  /// Đọc [text] bằng tiếng Việt với tốc độ [speechRate].
   Future<void> speak(
     String text, {
-    double speechRate = defaultSpeechRate,
+    double speechRate = 0.5,
+    String languageCode = 'vi-VN',
   }) async {
-    final noiDung = text.trim();
-    if (noiDung.isEmpty) return;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
 
-    final tocDoHopLe = clampSpeechRate(speechRate);
-    _tocDoHienTai = tocDoHopLe;
-
-    if (!_daKhoiTao) await init();
     try {
-      await _engine.stop();
-      await _engine.setSpeechRate(tocDoHopLe);
-      await _engine.speak(noiDung);
-    } on MissingPluginException catch (e) {
-      debugPrint('TTS không khả dụng khi đọc: $e');
-    } on PlatformException catch (e) {
-      debugPrint('Lỗi phát giọng nói TTS: $e');
+      if (!_daKhoiTao || _currentLanguage != languageCode) {
+        await init(languageCode: languageCode);
+      }
+      await _tts.stop();
+      await _tts.setSpeechRate(speechRate.clamp(0.1, 1.0));
+      await _tts.speak(trimmed);
+    } catch (e) {
+      debugPrint('Đọc TTS thất bại: $e');
     }
   }
 
-  /// Dừng phát giọng nói ngay lập tức.
   Future<void> stop() async {
     try {
-      await _engine.stop();
-    } on MissingPluginException catch (e) {
-      debugPrint('TTS không khả dụng khi dừng: $e');
-    } on PlatformException catch (e) {
-      debugPrint('Lỗi dừng TTS: $e');
+      await _tts.stop();
+    } catch (e) {
+      debugPrint('Dừng TTS thất bại: $e');
     }
   }
 }

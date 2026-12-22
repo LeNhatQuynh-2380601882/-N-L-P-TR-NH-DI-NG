@@ -8,10 +8,7 @@ HandSpeak giúp người khiếm thính hoặc khuyết tật vận động giao
 
 1. **Giao tiếp bằng camera:** nhận diện cử chỉ bàn tay trước camera và đọc thành giọng nói tiếng Việt, kèm chữ to trên màn hình.
    Cử chỉ nắm tay là báo động SOS (đọc khẩn cấp, bật còi, rung máy).
-2. **Dạy cử chỉ, từ điển và kiểm tra chấm điểm qua 2 cách:**
-   - Tra cứu ký hiệu và ngôn ngữ cơ thể theo chủ đề kèm giải thích tâm lý và hướng dẫn từng bước.
-   - **Cách 1 — Chấm điểm thủ công (trắc nghiệm hình ảnh):** xem hình ký hiệu và chọn đáp án đúng (A, B, C, D).
-   - **Cách 2 — Chấm điểm bằng camera nhận diện:** thực hành làm đúng cử chỉ trước camera để AI nhận diện và chấm đúng/sai tự động.
+2. **Từ điển và luyện tập:** tra cứu ký hiệu và ngôn ngữ cơ thể theo chủ đề, làm trắc nghiệm hình ảnh, thực hành làm đúng cử chỉ trước camera.
 
 Cử chỉ mặc định: 1 ngón = cần uống nước, 2 ngón = gọi người thân, 3 ngón = cần hỗ trợ vệ sinh, xòe tay = xin chào/cảm ơn, nắm tay = khẩn cấp.
 Người dùng có thể đổi câu thoại của từng cử chỉ.
@@ -20,11 +17,11 @@ Người dùng có thể đổi câu thoại của từng cử chỉ.
 
 | Thành viên | MSSV | Vai trò | Thư mục được sửa | Nhánh Git |
 |---|---|---|---|---|
-| Lê Nhật Quỳnh | 2380601882 | Trưởng nhóm: nền tảng, TTS và SOS, review PR | `lib/core/`, `lib/main.dart`, `lib/features/tts_emergency/` | `feature/2380601882-core-tts-sos` |
-| Phạm Mạnh Trí Huy | 2280601221 | Camera và nhận diện cử chỉ AI | `lib/features/hand_tracking/` | `feature/2280601221-hand-tracking` |
-| Đặng Tấn Đạt | 2380600411 | Đăng nhập và tùy chỉnh cử chỉ | `lib/features/auth_custom_gesture/` | `feature/2380600411-auth-custom-gesture` |
-| Trương Hồng Phúc | 2380601760 | Từ điển ký hiệu | `lib/features/dictionary/` | `feature/2380601760-dictionary` |
-| Phan Quốc Hùng | 2380600781 | Luyện tập và lịch sử giao tiếp | `lib/features/quiz_history/` | `feature/2380600781-quiz-history` |
+| Lê Nhật Quỳnh | 2380601882 | Trưởng nhóm: nền tảng, TTS và SOS, review PR | `lib/core/`, `lib/main.dart`, `lib/features/tts_emergency/` | `feature/2380601882-core`, `feature/2380601882-tts-emergency` |
+| Phạm Mạnh Trí Huy | [MSSV] | Camera và nhận diện cử chỉ AI | `lib/features/hand_tracking/` | `feature/[MSSV]-hand-tracking` |
+| Đặng Tấn Đạt | [MSSV] | Đăng nhập và tùy chỉnh cử chỉ | `lib/features/auth_custom_gesture/` | `feature/[MSSV]-auth-custom-gesture` |
+| Trương Hồng Phúc | [MSSV] | Từ điển ký hiệu | `lib/features/dictionary/` | `feature/[MSSV]-dictionary` |
+| Phan Quốc Hùng | [MSSV] | Luyện tập và lịch sử giao tiếp | `lib/features/quiz_history/` | `feature/[MSSV]-quiz-history` |
 
 Quy tắc: **chỉ sửa trong thư mục của mình.** Cần đổi `lib/core/` hoặc `lib/main.dart` thì nhắn Quỳnh.
 
@@ -41,7 +38,7 @@ Ngày 1 là 10/12/2026.
 | Dự phòng | 28/12 đến 31/12 | Cả nhóm | Sửa lỗi, nộp bài. Nên nộp sớm, không dồn đến 31/12 |
 
 Các mốc kiểm tra:
-- **12/12 (Đã hoàn thành):** sườn code, dữ liệu mẫu (28 ký hiệu, 15 câu hỏi) và phần TTS/SOS đã đẩy lên `main`; mọi người `git clone` / `git pull` về chạy app.
+- **12/12:** sườn code trên `main`, mọi người chạy được app.
 - **16/12:** Huy demo camera vẽ khung xương tay và gọi được callback với ít nhất 3 cử chỉ. Nếu chưa được, báo nhóm ngay để đổi hướng.
 - **18/12:** mỗi người mở Pull Request đầu tiên (bản chạy được dù chưa hoàn chỉnh).
 - **21/12:** tất cả PR của giai đoạn 2 đã merge.
@@ -51,15 +48,16 @@ Các mốc kiểm tra:
 ### Lê Nhật Quỳnh: nền tảng, TTS và SOS
 
 Giai đoạn 1:
-- [x] Khởi tạo repo GitHub (`https://github.com/LeNhatQuynh-2380601882/-N-L-P-TR-NH-DI-NG.git`), đẩy khung dự án lên `main` *(lưu ý kiểm tra lại Settings GitHub: đã mời đủ 4 thành viên và bật bảo vệ nhánh `main` theo `HUONG_DAN_GIT.md`)*.
-- [x] Dựng project HandSpeak theo `README.md`, cấu hình quyền Android (`CAMERA`, `VIBRATE`, `minSdk = 24`) và các thư viện cốt lõi.
-- [x] Mở rộng dữ liệu mẫu trong `lib/core/database/seed_data.dart` lên **28 ký hiệu** (gồm 4 chủ đề: *Nhu cầu thiết yếu*, *Y tế & Khẩn cấp*, *Tâm lý & Ngôn ngữ cơ thể*, *Bảng chữ cái ký hiệu*, kèm 56 bước thực hiện) và **15 câu hỏi quiz** (10 câu `IMAGE_QUIZ` + 5 câu `CAMERA_PRACTICE`).
+- [ ] Tạo repo `handspeak-mobile-app`, bật bảo vệ nhánh `main` (xem HUONG_DAN_GIT.md), mời 4 thành viên.
+- [ ] Dựng project theo README.md, đẩy sườn code lên `main`.
+- [ ] Mở rộng dữ liệu mẫu trong `lib/core/database/seed_data.dart` lên **25 đến 30 ký hiệu** (cả nhóm Nhu cầu thiết yếu và Tâm lý & Ngôn ngữ cơ thể) và **15 câu hỏi quiz**.
+  Phần nội dung (tên, ý nghĩa, giải thích, các bước, ảnh) nhóm nên chia nhau soạn, Quỳnh nạp vào seed.
 
 Giai đoạn 2:
-- [x] `TtsService`: đọc tiếng Việt (`vi-VN`), giới hạn và áp dụng tốc độ đọc (`speechRate`) theo từng người.
-- [x] `EmergencyService`: thêm còi báo động bằng `audioplayers` (`assets/sounds/sos_alarm.wav`) kết hợp rung `vibration` và hàm tắt báo động `stop()`.
-- [x] `GestureCommunicationService`: nối `HandCameraView`, tra `CAU_HINH_CU_CHI` rồi `KY_HIEU`, đọc TTS, kích hoạt SOS nếu cần, lưu `LICH_SU_GIAO_TIEP`, cooldown 3 giây.
-- [x] `CommunicationScreen`: hiện chữ lớn câu vừa nhận diện, đổi màu nổi bật khi SOS, có nút tắt báo động SOS và nút đọc lại.
+- [ ] `TtsService`: đọc tiếng Việt, theo tốc độ đọc của từng người (đã có bản đầu).
+- [ ] `EmergencyService`: thêm còi báo động bằng `audioplayers` (đã có phần rung). Cần một file âm thanh còi để trong `assets/sounds/`.
+- [ ] `GestureCommunicationService`: nối `HandCameraView`, tra `CAU_HINH_CU_CHI` rồi `KY_HIEU`, đọc, lưu `LICH_SU_GIAO_TIEP`, cooldown 3 giây (đã có bản đầu, cần tinh chỉnh).
+- [ ] Màn hình Giao tiếp: hiện chữ lớn câu vừa nhận diện, đổi màu khi SOS (đã có bản đầu).
 - [ ] Review và merge PR của các bạn.
 
 Giai đoạn 3: tích hợp, xuất `app-release.apk`, ghép báo cáo.
@@ -107,10 +105,10 @@ Phần giả lập cử chỉ trong `HandCameraView` (các nút `FIST`, `OPEN_PA
 
 ### Phan Quốc Hùng: luyện tập và lịch sử giao tiếp (`quiz_history`)
 
-- [ ] **Cách 1 — Kiểm tra thủ công (`IMAGE_QUIZ`):** lấy câu hỏi từ `CAU_HOI_QUIZ`, hiển thị hình minh họa của ký hiệu (`UrlHinhMinhHoa`) và 4 đáp án A, B, C, D để người học chọn đáp án đúng và chấm điểm.
-- [ ] **Cách 2 — Kiểm tra qua camera (`CAMERA_PRACTICE`):** lấy câu hỏi yêu cầu từ `CAU_HOI_QUIZ`, dùng `HandCameraView`, hệ thống tự chấm đúng khi nhãn trả về trùng `MaNhanDienAI` trong `DapAnDung`.
+- [ ] Trắc nghiệm hình ảnh (`IMAGE_QUIZ`): lấy câu hỏi từ `CAU_HOI_QUIZ`, hiện hình của ký hiệu và 4 đáp án A, B, C, D, chấm điểm.
+- [ ] Lưu kết quả vào `KET_QUA_LUYEN_TAP` (tổng số câu, số câu đúng, chủ đề, thời gian) sau mỗi phiên.
+- [ ] Thực hành camera (`CAMERA_PRACTICE`): yêu cầu một ký hiệu ngẫu nhiên, dùng `HandCameraView`, đúng khi nhãn trả về trùng `MaNhanDienAI` yêu cầu.
   Trong lúc Huy chưa xong, dùng các nút giả lập của `HandCameraView` để làm trước.
-- [ ] Lưu kết quả chấm điểm vào `KET_QUA_LUYEN_TAP` (`TongSoCau`, `SoCauDung`, `MaChuDe`, `ThoiGianHoanThanh`) sau mỗi phiên luyện tập.
 - [ ] Màn hình Lịch sử giao tiếp: đọc `LICH_SU_GIAO_TIEP`, mới nhất lên đầu, hiện nội dung, giờ, đánh dấu SOS, có lọc chỉ xem SOS.
 
 **Xong khi:** làm xong một phiên luyện tập thì điểm được lưu, và các câu vừa phát ở màn hình Giao tiếp xuất hiện trong Lịch sử.

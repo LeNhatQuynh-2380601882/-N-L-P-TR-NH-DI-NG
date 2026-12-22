@@ -29,17 +29,7 @@ lib/
     └── quiz_history/               # Hùng: luyện tập và lịch sử giao tiếp
 ```
 
-Phân công chi tiết: [PHAN_CONG.md](PHAN_CONG.md). Quy trình Git: [HUONG_DAN_GIT.md](HUONG_DAN_GIT.md) & [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Bảng phân công & đóng góp thành viên
-
-| MSSV | Họ và Tên | Email liên hệ | Module phụ trách | Nhánh Git |
-| :--- | :--- | :--- | :--- | :--- |
-| 2380601882 | Lê Nhật Quỳnh | `lnhat4589@gmail.com` | Nền tảng (`core`), TTS & SOS (`tts_emergency`) | `feature/2380601882-core-tts-sos` |
-| 2280601221 | Phạm Mạnh Trí Huy | `trihuy507@gmail.com` | Camera & nhận diện cử chỉ (`hand_tracking`) | `feature/2280601221-hand-tracking` |
-| 2380600411 | Đặng Tấn Đạt | `dangtandat1107@gmail.com` | Đăng nhập & tùy chỉnh cử chỉ (`auth_custom_gesture`) | `feature/2380600411-auth-custom-gesture` |
-| 2380601760 | Trương Hồng Phúc | `binacany@gmail.com` | Từ điển ký hiệu (`dictionary`) | `feature/2380601760-dictionary` |
-| 2380600781 | Phan Quốc Hùng | `phanquochung0916@gmail.com` | Luyện tập & lịch sử (`quiz_history`) | `feature/2380600781-quiz-history` |
+Phân công chi tiết: [PHAN_CONG.md](PHAN_CONG.md). Quy trình Git: [HUONG_DAN_GIT.md](HUONG_DAN_GIT.md).
 
 ## Cơ sở dữ liệu (SQLite, 8 bảng)
 
@@ -83,9 +73,9 @@ App lưu dữ liệu bằng SQLite nên **chỉ chạy trên Android** (không c
 
 ## Việc sườn code đã làm sẵn
 
-- 8 Model, tạo bảng và nạp dữ liệu mẫu (**28 ký hiệu** thuộc 4 chủ đề, **56 bước thực hiện**, **15 câu hỏi quiz**, 1 tài khoản Khách).
+- 8 Model, tạo bảng và nạp dữ liệu mẫu (5 ký hiệu, 4 chủ đề, 2 câu hỏi mẫu, 1 tài khoản Khách).
 - Giao diện dễ tiếp cận (nút lớn, chữ lớn) và thanh điều hướng 5 tab.
 - Màn hình Giao tiếp nối sẵn: `HandCameraView` gọi `onGestureDetected(maNhanDienAI)`,
-  sau đó tra cử chỉ, chọn câu thoại, bật còi (`assets/sounds/sos_alarm.wav`) + rung khi SOS, đọc bằng TTS (`vi-VN`), hiển thị cảnh báo kèm nút tắt SOS / đọc lại và lưu lịch sử. Có cooldown 3 giây.
+  sau đó tra cử chỉ, chọn câu thoại, rung khi SOS, đọc bằng TTS và lưu lịch sử. Có cooldown 3 giây.
 - `HandCameraView` hiện có nút giả lập cử chỉ để cả nhóm thử luồng khi chưa có camera.
 - Các màn hình còn lại là bản "Đang phát triển" để từng người thay thế.

@@ -46,60 +46,27 @@ class DatabaseHelper {
 
   Future<void> seedInitialData() async {
     final db = await database;
-    final soKyHieu = Sqflite.firstIntValue(
-          await db.rawQuery('SELECT COUNT(*) FROM ${TenBang.kyHieu}'),
+    final soChuDe = Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM ${TenBang.chuDe}'),
         ) ??
         0;
-    final soQuiz = Sqflite.firstIntValue(
-          await db.rawQuery('SELECT COUNT(*) FROM ${TenBang.cauHoiQuiz}'),
-        ) ??
-        0;
-    if (soKyHieu >= SeedData.kyHieu.length &&
-        soQuiz >= SeedData.cauHoiQuiz.length) {
-      return;
-    }
-
-    final existingBuocKyHieuRows = await db.rawQuery(
-      'SELECT DISTINCT MaKyHieu FROM ${TenBang.buocThucHien}',
-    );
-    final kyHieuDaCoBuoc = existingBuocKyHieuRows
-        .map((row) => row['MaKyHieu'])
-        .whereType<int>()
-        .toSet();
+    if (soChuDe > 0) return;
 
     final batch = db.batch();
     for (final item in SeedData.nguoiDung) {
-      batch.insert(
-        TenBang.nguoiDung,
-        item.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
+      batch.insert(TenBang.nguoiDung, item.toMap());
     }
     for (final item in SeedData.chuDe) {
-      batch.insert(
-        TenBang.chuDe,
-        item.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
+      batch.insert(TenBang.chuDe, item.toMap());
     }
     for (final item in SeedData.kyHieu) {
-      batch.insert(
-        TenBang.kyHieu,
-        item.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
+      batch.insert(TenBang.kyHieu, item.toMap());
     }
     for (final item in SeedData.buocThucHien) {
-      if (!kyHieuDaCoBuoc.contains(item.maKyHieu)) {
-        batch.insert(TenBang.buocThucHien, item.toMap());
-      }
+      batch.insert(TenBang.buocThucHien, item.toMap());
     }
     for (final item in SeedData.cauHoiQuiz) {
-      batch.insert(
-        TenBang.cauHoiQuiz,
-        item.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
+      batch.insert(TenBang.cauHoiQuiz, item.toMap());
     }
     await batch.commit(noResult: true);
   }
