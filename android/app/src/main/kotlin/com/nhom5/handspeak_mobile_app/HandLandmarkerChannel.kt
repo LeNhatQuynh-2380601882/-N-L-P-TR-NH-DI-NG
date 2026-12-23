@@ -21,6 +21,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Cầu nối Android Native cho MediaPipe Hand Landmarker (21 khớp bàn tay, chế độ LIVE_STREAM).
@@ -39,6 +40,9 @@ class HandLandmarkerChannel(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+
+    /** Đang xử lý một khung hình: khung đến trong lúc này bị bỏ để không dồn hàng đợi gây trễ. */
+    private val isConverting = AtomicBoolean(false)
 
     private var eventSink: EventChannel.EventSink? = null
     private var landmarker: HandLandmarker? = null
@@ -119,6 +123,7 @@ class HandLandmarkerChannel(
         val uvRowStride = call.argument<Int>("uvRowStride") ?: (width / 2)
         val uvPixelStride = call.argument<Int>("uvPixelStride") ?: 1
 
+        if (!isConverting.compareAndSet(false, true)) return
         worker.execute {
             try {
                 val bitmap = yuv420ToBitmap(
@@ -136,6 +141,8 @@ class HandLandmarkerChannel(
                 activeLandmarker.detectAsync(mpImage, SystemClock.uptimeMillis())
             } catch (_: Exception) {
                 // Bỏ qua khung hình lỗi đơn lẻ để không làm gián đoạn luồng camera
+            } finally {
+                isConverting.set(false)
             }
         }
     }
@@ -209,7 +216,9 @@ class HandLandmarkerChannel(
     }
 
     fun disposeLandmarker() {
-        landmarker?.close()
+        val closing = landmarker ?: return
         landmarker = null
+        // Đóng trên luồng worker để không đóng giữa lúc đang nhận diện
+        worker.execute { closing.close() }
     }
 }

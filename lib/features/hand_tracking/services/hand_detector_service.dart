@@ -18,6 +18,12 @@ class HandDetectorService {
   final StreamController<List<HandPoint>> _landmarkController =
       StreamController<List<HandPoint>>.broadcast();
 
+  /// Số instance đang dùng chung bộ nhận diện native. Khi chuyển màn hình,
+  /// widget mới khởi tạo trước khi widget cũ dispose, nên chỉ instance cuối
+  /// cùng mới được đóng model.
+  static int _nativeUsers = 0;
+  bool _countedAsUser = false;
+
   StreamSubscription<dynamic>? _nativeSub;
   List<HandPoint>? _smoothedLandmarks;
   bool _isNativeReady = false;
@@ -32,6 +38,10 @@ class HandDetectorService {
 
   /// Khởi tạo MediaPipe Hand Landmarker phía Android native (nếu khả dụng).
   Future<bool> initialize() async {
+    if (!_countedAsUser) {
+      _countedAsUser = true;
+      _nativeUsers++;
+    }
     try {
       final ready = await _methodChannel.invokeMethod<bool>('initialize');
       _isNativeReady = ready ?? false;
@@ -64,7 +74,7 @@ class HandDetectorService {
   /// Gửi khung hình YUV420 từ CameraController sang native MediaPipe (non-blocking).
   Future<void> processCameraImage(
     CameraImage image,
-    int sensorOrientation,
+    int rotationDegrees,
   ) async {
     if (!_isNativeReady || _isProcessingFrame) return;
     _isProcessingFrame = true;
@@ -76,7 +86,7 @@ class HandDetectorService {
       await _methodChannel.invokeMethod<void>('processFrame', {
         'width': image.width,
         'height': image.height,
-        'rotation': sensorOrientation,
+        'rotation': rotationDegrees,
         'yBytes': yPlane,
         'uBytes': uPlane,
         'vBytes': vPlane,
@@ -128,13 +138,22 @@ class HandDetectorService {
   }
 
   Future<void> dispose() async {
-    await _nativeSub?.cancel();
+    var isLastUser = false;
+    if (_countedAsUser) {
+      _countedAsUser = false;
+      _nativeUsers--;
+      isLastUser = _nativeUsers == 0;
+    }
+    // Gửi lệnh đóng ngay, không chờ hủy stream, để luôn đứng trước lệnh
+    // initialize của màn hình mở sau.
+    final cancelled = _nativeSub?.cancel();
     _nativeSub = null;
-    if (_isNativeReady) {
+    if (_isNativeReady && isLastUser) {
       try {
         await _methodChannel.invokeMethod<void>('dispose');
       } catch (_) {}
     }
+    await cancelled;
     await _landmarkController.close();
   }
 }

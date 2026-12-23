@@ -15,6 +15,8 @@ void main() {
       ),
     );
 
+    // Thanh mô phỏng là một hàng cuộn ngang.
+    await tester.ensureVisible(find.text('FIST'));
     await tester.tap(find.text('FIST'));
     await tester.pump();
 

@@ -57,7 +57,9 @@ class _QuizScreenState extends State<QuizScreen> {
   int _bestScoreSum = 0;
   int _currentBestScore = 0;
   bool _showingSuccessBanner = false;
-  TemplateScoreResult? _liveScore;
+
+  /// Đổi theo từng khung hình nên dùng ValueNotifier, không setState cả màn hình.
+  final ValueNotifier<TemplateScoreResult?> _liveScore = ValueNotifier(null);
   Timer? _advanceTimer;
 
   // --- Trạng thái IMAGE_QUIZ ---
@@ -97,7 +99,7 @@ class _QuizScreenState extends State<QuizScreen> {
       _currentBestScore = 0;
       _completed = false;
       _showingSuccessBanner = false;
-      _liveScore = null;
+      _liveScore.value = null;
     });
   }
 
@@ -161,17 +163,17 @@ class _QuizScreenState extends State<QuizScreen> {
     setState(() {
       _mode = _PracticeMode.none;
       _completed = false;
-      _liveScore = null;
+      _liveScore.value = null;
       _selectedAnswer = null;
     });
   }
 
-  void _onScoreChanged(TemplateScoreResult result) {
+  void _onScoreChanged(TemplateScoreResult? result) {
     if (!mounted || _showingSuccessBanner) return;
-    if (result.percentage > _currentBestScore) {
+    if (result != null && result.percentage > _currentBestScore) {
       _currentBestScore = result.percentage;
     }
-    setState(() => _liveScore = result);
+    _liveScore.value = result;
   }
 
   void _onTemplatePassed(TemplateScoreResult result) {
@@ -184,7 +186,7 @@ class _QuizScreenState extends State<QuizScreen> {
       _passedCount++;
       _bestScoreSum += best;
       _showingSuccessBanner = true;
-      _liveScore = result;
+      _liveScore.value = result;
     });
 
     _advanceTimer?.cancel();
@@ -215,7 +217,7 @@ class _QuizScreenState extends State<QuizScreen> {
       _currentIndex++;
       _currentBestScore = 0;
       _showingSuccessBanner = false;
-      _liveScore = null;
+      _liveScore.value = null;
     });
   }
 
@@ -273,6 +275,7 @@ class _QuizScreenState extends State<QuizScreen> {
   @override
   void dispose() {
     _advanceTimer?.cancel();
+    _liveScore.dispose();
     super.dispose();
   }
 
@@ -499,7 +502,6 @@ class _QuizScreenState extends State<QuizScreen> {
 
   Widget _buildCameraPracticeSession(BuildContext context) {
     final template = _cameraSession[_currentIndex];
-    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -523,21 +525,6 @@ class _QuizScreenState extends State<QuizScreen> {
       ),
       body: Column(
         children: [
-          if (_showingSuccessBanner)
-            Container(
-              width: double.infinity,
-              color: const Color(0xFF16A34A),
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-              child: Text(
-                'Chính xác! (${_liveScore?.percentage ?? 100}%) — Chuyển sang cử chỉ tiếp theo...',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -549,7 +536,23 @@ class _QuizScreenState extends State<QuizScreen> {
               ),
             ),
           ),
-          _buildFingerStatusStrip(theme),
+          // Băng báo đạt thay chỗ dải ngón tay, IndexedStack giữ nguyên chiều
+          // cao nên khung video không bị đẩy.
+          IndexedStack(
+            index: _showingSuccessBanner ? 1 : 0,
+            alignment: Alignment.center,
+            children: [
+              ValueListenableBuilder<TemplateScoreResult?>(
+                valueListenable: _liveScore,
+                builder: (context, score, _) =>
+                    _buildFingerStatusStrip(score?.fingerFeedbacks),
+              ),
+              if (_showingSuccessBanner)
+                _buildSuccessBanner()
+              else
+                const SizedBox.shrink(),
+            ],
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
             child: Row(
@@ -569,8 +572,32 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
-  Widget _buildFingerStatusStrip(ThemeData theme) {
-    final feedbacks = _liveScore?.fingerFeedbacks;
+  Widget _buildSuccessBanner() {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF15803D),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        'Chính xác! (${_liveScore.value?.percentage ?? 100}%)',
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 15,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFingerStatusStrip(
+    Map<FingerType, FingerFeedback>? feedbacks,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Wrap(

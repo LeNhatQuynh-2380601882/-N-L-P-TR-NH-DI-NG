@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/models/models.dart';
@@ -12,17 +14,37 @@ import 'models/scoring_result.dart';
 import 'services/gesture_classifier.dart';
 import 'services/hand_detector_service.dart';
 import 'services/template_scorer.dart';
+import 'widgets/camera_info_bars.dart';
 import 'widgets/hand_skeleton_painter.dart';
-import 'widgets/live_score_overlay.dart';
 import 'widgets/template_guide_painter.dart';
 
 typedef GestureDetectedCallback = void Function(String maNhanDienAI);
+
+/// Dữ liệu nhận diện của một khung hình.
+class _HandFrame {
+  const _HandFrame({
+    this.landmarks = const [],
+    this.score,
+    this.topPredictions = const [],
+    this.holdProgress = 0.0,
+  });
+
+  final List<HandPoint> landmarks;
+  final TemplateScoreResult? score;
+  final List<TemplateScoreResult> topPredictions;
+  final double holdProgress;
+
+  bool get hasHand => landmarks.length >= HandLandmarkIndex.count;
+}
 
 /// Widget camera nhận diện 21 điểm khớp bàn tay, vẽ khung xương trực tiếp
 /// và hỗ trợ 2 chế độ:
 /// 1. **Giao tiếp** (`targetTemplate == null`): nhận diện cử chỉ ổn định -> gọi [onGestureDetected].
 /// 2. **Luyện tập theo khuôn** (`targetTemplate != null`): vẽ bóng khuôn cố định sẵn,
 ///    chấm điểm live 0-100%, tô màu xanh/đỏ từng ngón tay và gọi [onTemplatePassed] khi giữ đạt chuẩn.
+///
+/// Trên video chỉ vẽ khung xương (hoặc bóng khuôn khi chưa thấy tay). Mọi chữ,
+/// điểm số và nút bấm nằm ngoài khung video để không che bàn tay.
 class HandCameraView extends StatefulWidget {
   const HandCameraView({
     super.key,
@@ -40,7 +62,8 @@ class HandCameraView extends StatefulWidget {
   final GestureTemplate? targetTemplate;
 
   /// Callback trả kết quả chấm điểm trên từng khung hình.
-  final ValueChanged<TemplateScoreResult>? onScoreChanged;
+  /// Trả `null` khi không còn thấy bàn tay.
+  final ValueChanged<TemplateScoreResult?>? onScoreChanged;
 
   /// Callback được gọi khi người dùng giữ cử chỉ khớp khuôn >= ngưỡng trong [holdDuration].
   final ValueChanged<TemplateScoreResult>? onTemplatePassed;
@@ -66,9 +89,15 @@ class _HandCameraViewState extends State<HandCameraView>
   int _selectedCameraIdx = 0;
 
   StreamSubscription<List<HandPoint>>? _landmarkSub;
-  List<HandPoint> _currentLandmarks = const [];
-  TemplateScoreResult? _currentScore;
-  List<TemplateScoreResult> _topPredictions = const [];
+
+  /// Đổi theo từng khung hình; chỉ phần nào lắng nghe mới dựng lại,
+  /// không setState cả widget (tránh dựng lại CameraPreview ~30 lần/giây).
+  final ValueNotifier<_HandFrame> _frame = ValueNotifier(const _HandFrame());
+
+  /// Tăng mỗi lần mở/đóng camera để bỏ kết quả của lần mở đã cũ.
+  int _cameraSession = 0;
+  bool _startingCamera = false;
+  bool _resumeCameraLater = false;
 
   bool _initializing = true;
   bool _permissionDenied = false;
@@ -78,7 +107,6 @@ class _HandCameraViewState extends State<HandCameraView>
 
   DateTime? _passHoldStartedAt;
   bool _hasTriggeredPassForCurrentTemplate = false;
-  double _holdProgress = 0.0;
 
   @override
   void initState() {
@@ -94,22 +122,32 @@ class _HandCameraViewState extends State<HandCameraView>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.targetTemplate?.maNhanDienAI !=
         widget.targetTemplate?.maNhanDienAI) {
+      // Khung hình camera kế tiếp sẽ được chấm theo khuôn mới.
       _resetTemplateProgress();
-      if (_currentLandmarks.length >= HandLandmarkIndex.count) {
-        _onLandmarksUpdated(_currentLandmarks);
-      }
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final controller = _cameraController;
-    if (controller == null || !controller.value.isInitialized) return;
     if (state == AppLifecycleState.inactive) {
+      if (_cameraController == null && !_startingCamera) return;
+      _resumeCameraLater = true;
       _disposeCamera();
+      _frame.value = const _HandFrame();
+      setState(() => _initializing = true);
     } else if (state == AppLifecycleState.resumed) {
-      _startCamera(_selectedCameraIdx);
+      if (_resumeCameraLater) {
+        _startCamera(_selectedCameraIdx);
+      } else if (_permissionDenied) {
+        _retryIfPermissionGranted();
+      }
     }
+  }
+
+  /// Người dùng vừa quay lại từ Cài đặt: nếu đã cấp quyền thì mở camera luôn.
+  Future<void> _retryIfPermissionGranted() async {
+    final granted = await Permission.camera.isGranted;
+    if (mounted && granted && _permissionDenied) await _initPipeline();
   }
 
   Future<void> _initPipeline() async {
@@ -166,8 +204,15 @@ class _HandCameraViewState extends State<HandCameraView>
   }
 
   Future<void> _startCamera(int index) async {
-    await _disposeCamera();
     if (index < 0 || index >= _cameras.length) return;
+    _resumeCameraLater = false;
+    final closing = _disposeCamera();
+    final session = _cameraSession;
+    _startingCamera = true;
+    _frame.value = const _HandFrame();
+    setState(() => _initializing = true);
+    await closing;
+    if (!mounted || session != _cameraSession) return;
 
     final description = _cameras[index];
     final controller = CameraController(
@@ -179,19 +224,27 @@ class _HandCameraViewState extends State<HandCameraView>
 
     try {
       await controller.initialize();
-      if (!mounted) {
+      if (!mounted || session != _cameraSession) {
         await controller.dispose();
         return;
       }
 
       if (_detector.isNativeReady) {
         await controller.startImageStream((CameraImage image) {
-          _detector.processCameraImage(image, description.sensorOrientation);
+          _detector.processCameraImage(
+            image,
+            _rotationDegrees(description, controller.value.deviceOrientation),
+          );
         });
+        if (!mounted || session != _cameraSession) {
+          await controller.dispose();
+          return;
+        }
       }
 
       setState(() {
         _cameraController = controller;
+        _startingCamera = false;
         _initializing = false;
         _cameraError = null;
         if (_detector.isNativeReady) {
@@ -200,8 +253,9 @@ class _HandCameraViewState extends State<HandCameraView>
       });
     } catch (e) {
       await controller.dispose();
-      if (!mounted) return;
+      if (!mounted || session != _cameraSession) return;
       setState(() {
+        _startingCamera = false;
         _initializing = false;
         _cameraError = 'Không mở được camera: $e';
         _showSimulatorBar = widget.enableSimulatorFallback;
@@ -209,13 +263,31 @@ class _HandCameraViewState extends State<HandCameraView>
     }
   }
 
+  /// Góc cần xoay ảnh cảm biến để bàn tay đứng thẳng theo hướng đang cầm máy.
+  static int _rotationDegrees(
+    CameraDescription camera,
+    DeviceOrientation orientation,
+  ) {
+    final device = switch (orientation) {
+      DeviceOrientation.portraitUp => 0,
+      DeviceOrientation.landscapeLeft => 90,
+      DeviceOrientation.portraitDown => 180,
+      DeviceOrientation.landscapeRight => 270,
+    };
+    return camera.lensDirection == CameraLensDirection.front
+        ? (camera.sensorOrientation + device) % 360
+        : (camera.sensorOrientation - device + 360) % 360;
+  }
+
   Future<void> _switchCamera() async {
-    if (_cameras.length < 2) return;
+    if (_cameras.length < 2 || _startingCamera) return;
     _selectedCameraIdx = (_selectedCameraIdx + 1) % _cameras.length;
     await _startCamera(_selectedCameraIdx);
   }
 
   Future<void> _disposeCamera() async {
+    _cameraSession++;
+    _startingCamera = false;
     final controller = _cameraController;
     _cameraController = null;
     if (controller == null) return;
@@ -230,8 +302,7 @@ class _HandCameraViewState extends State<HandCameraView>
   void _resetTemplateProgress() {
     _passHoldStartedAt = null;
     _hasTriggeredPassForCurrentTemplate = false;
-    _holdProgress = 0.0;
-    _currentScore = null;
+    _frame.value = const _HandFrame();
   }
 
   void _onLandmarksUpdated(List<HandPoint> landmarks) {
@@ -241,12 +312,10 @@ class _HandCameraViewState extends State<HandCameraView>
     if (landmarks.length < HandLandmarkIndex.count) {
       _classifier.reset();
       _passHoldStartedAt = null;
-      setState(() {
-        _currentLandmarks = const [];
-        _currentScore = null;
-        _topPredictions = const [];
-        _holdProgress = 0.0;
-      });
+      if (_frame.value.hasHand) {
+        _frame.value = const _HandFrame();
+        widget.onScoreChanged?.call(null);
+      }
       return;
     }
 
@@ -271,21 +340,21 @@ class _HandCameraViewState extends State<HandCameraView>
         _passHoldStartedAt = null;
       }
 
-      setState(() {
-        _currentLandmarks = landmarks;
-        _currentScore = score;
-        _holdProgress = progress;
-      });
+      _frame.value = _HandFrame(
+        landmarks: landmarks,
+        score: score,
+        holdProgress: progress,
+      );
     } else {
       // Chế độ Giao tiếp: phân loại cử chỉ + lọc ổn định N khung hình
       final classification = _classifier.processFrame(landmarks);
       if (classification.stableGestureId != null) {
         widget.onGestureDetected(classification.stableGestureId!);
       }
-      setState(() {
-        _currentLandmarks = landmarks;
-        _topPredictions = classification.topPredictions;
-      });
+      _frame.value = _HandFrame(
+        landmarks: landmarks,
+        topPredictions: classification.topPredictions,
+      );
     }
   }
 
@@ -304,11 +373,11 @@ class _HandCameraViewState extends State<HandCameraView>
       if (target != null) {
         final score = _scorer.score(projected, target);
         widget.onScoreChanged?.call(score);
-        setState(() {
-          _currentLandmarks = projected;
-          _currentScore = score;
-          _holdProgress = score.isPassing ? 1.0 : 0.0;
-        });
+        _frame.value = _HandFrame(
+          landmarks: projected,
+          score: score,
+          holdProgress: score.isPassing ? 1.0 : 0.0,
+        );
         if (score.isPassing && !_hasTriggeredPassForCurrentTemplate) {
           _hasTriggeredPassForCurrentTemplate = true;
           widget.onTemplatePassed?.call(score);
@@ -326,6 +395,7 @@ class _HandCameraViewState extends State<HandCameraView>
     _landmarkSub?.cancel();
     _disposeCamera();
     _detector.dispose();
+    _frame.dispose();
     super.dispose();
   }
 
@@ -337,54 +407,148 @@ class _HandCameraViewState extends State<HandCameraView>
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              color: const Color(0xFF0F172A),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _buildCameraLayer(context),
-                  if (widget.targetTemplate != null)
-                    CustomPaint(
-                      painter: TemplateGuidePainter(
-                        template: widget.targetTemplate!,
-                        scoreResult: _currentScore,
-                      ),
-                    ),
-                  if (_currentLandmarks.length >= HandLandmarkIndex.count)
-                    CustomPaint(
-                      painter: HandSkeletonPainter(
-                        landmarks: _currentLandmarks,
-                        scoreResult: _currentScore,
-                        mirrorX: _isFrontCamera && _detector.isNativeReady,
-                      ),
-                    ),
-                  LiveScoreOverlay(
-                    targetTemplate: widget.targetTemplate,
-                    scoreResult: _currentScore,
-                    holdProgress: _holdProgress,
-                    topPredictions: _topPredictions,
+    final template = widget.targetTemplate;
+    final showSimulator = widget.enableSimulatorFallback && _showSimulatorBar;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Màn hình ngang (tablet, điện thoại xoay ngang): đưa thông tin sang
+        // bên phải để video giữ được chiều cao.
+        final sideBySide = template != null &&
+            constraints.maxWidth >= 560 &&
+            constraints.maxWidth > constraints.maxHeight * 1.2;
+
+        final Widget content;
+        if (sideBySide) {
+          content = Row(
+            children: [
+              Expanded(child: _buildVideoArea(context)),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 280,
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      _buildInfoBar(template),
+                      const SizedBox(height: 8),
+                      _buildStatusBar(),
+                    ],
                   ),
-                  _buildTopControls(),
-                ],
+                ),
               ),
-            ),
-          ),
-        ),
-        if (widget.enableSimulatorFallback && _showSimulatorBar)
-          _buildSimulatorPanel(context),
-      ],
+            ],
+          );
+        } else {
+          content = Column(
+            children: [
+              if (template != null) ...[
+                _buildInfoBar(template),
+                const SizedBox(height: 8),
+              ],
+              Expanded(child: _buildVideoArea(context)),
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: template == null ? 12 : 0,
+                ),
+                child: _buildStatusBar(),
+              ),
+            ],
+          );
+        }
+
+        return Column(
+          children: [
+            Expanded(child: content),
+            if (showSimulator) _buildSimulatorPanel(context),
+          ],
+        );
+      },
     );
+  }
+
+  /// Vùng video: chỉ có hình camera và nét vẽ bàn tay.
+  Widget _buildVideoArea(BuildContext context) {
+    return ClipRRect(
+      key: const ValueKey('camera-video-area'),
+      borderRadius: BorderRadius.circular(12),
+      child: ColoredBox(
+        color: const Color(0xFF0F172A),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _buildCameraLayer(context),
+            RepaintBoundary(child: _buildHandLayer()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHandLayer() {
+    final controller = _cameraController;
+    final template = widget.targetTemplate;
+
+    return ValueListenableBuilder<_HandFrame>(
+      valueListenable: _frame,
+      builder: (context, frame, _) {
+        if (frame.hasHand) {
+          return CustomPaint(
+            painter: HandSkeletonPainter(
+              landmarks: frame.landmarks,
+              scoreResult: frame.score,
+              mirrorX: _isFrontCamera && _detector.isNativeReady,
+              imageSize:
+                  controller == null ? null : _uprightPreviewSize(controller.value),
+            ),
+          );
+        }
+        // Bóng khuôn chỉ hiện khi camera chạy mà chưa thấy tay; thấy tay rồi
+        // thì nhường chỗ cho khung xương, hình mẫu vẫn còn ở thẻ thông tin.
+        if (template != null && controller != null) {
+          return CustomPaint(painter: TemplateGuidePainter(template: template));
+        }
+        return const SizedBox.shrink();
+      },
+    );
+  }
+
+  Widget _buildInfoBar(GestureTemplate template) {
+    return ValueListenableBuilder<_HandFrame>(
+      valueListenable: _frame,
+      builder: (context, frame, _) => PracticeInfoBar(
+        template: template,
+        scoreResult: frame.score,
+        holdProgress: frame.holdProgress,
+      ),
+    );
+  }
+
+  Widget _buildStatusBar() {
+    final actions = _buildCameraActions();
+    return ValueListenableBuilder<_HandFrame>(
+      valueListenable: _frame,
+      builder: (context, frame, _) => CameraStatusBar(
+        isPractice: widget.targetTemplate != null,
+        scoreResult: frame.score,
+        holdProgress: frame.holdProgress,
+        topPredictions: frame.topPredictions,
+        actions: actions,
+      ),
+    );
+  }
+
+  /// Kích thước khung hình theo chiều đang cầm máy (previewSize luôn là ngang).
+  static Size _uprightPreviewSize(CameraValue value) {
+    final size = value.previewSize ?? const Size(1280, 720);
+    final landscape = value.deviceOrientation == DeviceOrientation.landscapeLeft ||
+        value.deviceOrientation == DeviceOrientation.landscapeRight;
+    return landscape ? size : size.flipped;
   }
 
   Widget _buildCameraLayer(BuildContext context) {
     if (_permissionDenied) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -416,34 +580,39 @@ class _HandCameraViewState extends State<HandCameraView>
 
     final controller = _cameraController;
     if (controller != null && controller.value.isInitialized) {
-      return FittedBox(
-        fit: BoxFit.cover,
-        child: SizedBox(
-          width: controller.value.previewSize?.height ?? 720,
-          height: controller.value.previewSize?.width ?? 1280,
-          child: CameraPreview(controller),
+      return ValueListenableBuilder<CameraValue>(
+        valueListenable: controller,
+        builder: (context, value, preview) => FittedBox(
+          fit: BoxFit.cover,
+          child: SizedBox.fromSize(
+            size: _uprightPreviewSize(value),
+            child: preview,
+          ),
         ),
+        child: CameraPreview(controller),
       );
     }
 
     if (_initializing) {
       return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(color: Color(0xFF38BDF8)),
-            SizedBox(height: 12),
-            Text(
-              'Đang khởi động camera nhận diện 21 khớp...',
-              style: TextStyle(color: Colors.white70),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(color: Color(0xFF38BDF8)),
+              SizedBox(height: 12),
+              Text(
+                'Đang khởi động camera nhận diện 21 khớp...',
+                style: TextStyle(color: Colors.white70),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -469,35 +638,30 @@ class _HandCameraViewState extends State<HandCameraView>
     );
   }
 
-  Widget _buildTopControls() {
-    return Positioned(
-      right: 8,
-      bottom: 8,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (_cameras.length >= 2)
-            IconButton.filledTonal(
-              tooltip: 'Đổi camera trước/sau',
-              onPressed: _switchCamera,
-              icon: const Icon(Icons.cameraswitch),
-            ),
-          if (widget.enableSimulatorFallback) ...[
-            const SizedBox(width: 6),
-            IconButton.filledTonal(
-              tooltip: _showSimulatorBar
-                  ? 'Ẩn thanh mô phỏng'
-                  : 'Hiện thanh mô phỏng 21 khớp',
-              onPressed: () =>
-                  setState(() => _showSimulatorBar = !_showSimulatorBar),
-              icon: Icon(
-                _showSimulatorBar ? Icons.keyboard_arrow_down : Icons.tune,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
+  List<Widget> _buildCameraActions() {
+    // Khi nhận diện thật đang chạy, bản release không cần nút mô phỏng.
+    final showSimulatorToggle = widget.enableSimulatorFallback &&
+        (kDebugMode || !_detector.isNativeReady || _cameraController == null);
+
+    return [
+      if (_cameras.length >= 2)
+        IconButton.filledTonal(
+          tooltip: 'Đổi camera trước/sau',
+          onPressed: _switchCamera,
+          icon: const Icon(Icons.cameraswitch),
+        ),
+      if (showSimulatorToggle)
+        IconButton.filledTonal(
+          tooltip: _showSimulatorBar
+              ? 'Ẩn thanh mô phỏng'
+              : 'Hiện thanh mô phỏng 21 khớp',
+          onPressed: () =>
+              setState(() => _showSimulatorBar = !_showSimulatorBar),
+          icon: Icon(
+            _showSimulatorBar ? Icons.keyboard_arrow_down : Icons.tune,
+          ),
+        ),
+    ];
   }
 
   Widget _buildSimulatorPanel(BuildContext context) {
@@ -521,16 +685,21 @@ class _HandCameraViewState extends State<HandCameraView>
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final ma in codes)
-                OutlinedButton(
-                  onPressed: () => _simulateGesture(ma),
-                  child: Text(ma),
-                ),
-            ],
+          // Một hàng cuộn ngang để không lấn chiều cao của video.
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final ma in codes)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: OutlinedButton(
+                      onPressed: () => _simulateGesture(ma),
+                      child: Text(ma),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

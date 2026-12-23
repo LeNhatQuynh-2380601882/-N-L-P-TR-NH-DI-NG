@@ -5,6 +5,7 @@ import 'core/database/database_helper.dart';
 import 'core/l10n/app_strings.dart';
 import 'core/providers/app_settings_provider.dart';
 import 'core/providers/history_provider.dart';
+import 'core/session/session.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/responsive_layout.dart';
 import 'features/auth_custom_gesture/auth_custom_gesture_screen.dart';
@@ -17,6 +18,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await DatabaseHelper.instance.seedInitialData();
+    Session.instance.currentUser =
+        await DatabaseHelper.instance.findUser(Session.guestUserId);
   } catch (e) {
     debugPrint('Khởi tạo cơ sở dữ liệu thất bại: $e');
   }

@@ -1,6 +1,7 @@
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../models/models.dart';
 import 'seed_data.dart';
 
 abstract final class TenBang {
@@ -69,6 +70,27 @@ class DatabaseHelper {
       batch.insert(TenBang.cauHoiQuiz, item.toMap());
     }
     await batch.commit(noResult: true);
+  }
+
+  Future<NguoiDung?> findUser(int maNguoiDung) async {
+    final db = await database;
+    final rows = await db.query(
+      TenBang.nguoiDung,
+      where: 'MaNguoiDung = ?',
+      whereArgs: [maNguoiDung],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : NguoiDung.fromMap(rows.first);
+  }
+
+  Future<void> updateSpeechRate(int maNguoiDung, double tocDo) async {
+    final db = await database;
+    await db.update(
+      TenBang.nguoiDung,
+      {'TocDoDocTTS': tocDo},
+      where: 'MaNguoiDung = ?',
+      whereArgs: [maNguoiDung],
+    );
   }
 
   static const List<String> _createStatements = [

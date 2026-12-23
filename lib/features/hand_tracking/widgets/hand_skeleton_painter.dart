@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/hand_landmark.dart';
@@ -10,6 +12,7 @@ class HandSkeletonPainter extends CustomPainter {
     required this.landmarks,
     this.scoreResult,
     this.mirrorX = true,
+    this.imageSize,
   });
 
   /// 21 điểm trong hệ tọa độ chuẩn hóa [0..1] của khung hình camera.
@@ -21,15 +24,35 @@ class HandSkeletonPainter extends CustomPainter {
   /// Lật ngang cho camera trước.
   final bool mirrorX;
 
+  /// Kích thước khung hình camera (đã xoay đứng). Video hiển thị kiểu
+  /// `BoxFit.cover` nên bị cắt mép; cần kích thước này để khung xương khớp
+  /// đúng bàn tay. `null` nghĩa là khung hình trùng với vùng vẽ (mô phỏng).
+  final Size? imageSize;
+
+  /// Đổi điểm chuẩn hóa [0..1] của khung hình sang tọa độ vùng vẽ.
+  static Offset mapToCanvas(
+    HandPoint p,
+    Size canvas, {
+    Size? imageSize,
+    bool mirrorX = false,
+  }) {
+    final source = imageSize ?? canvas;
+    final scale =
+        math.max(canvas.width / source.width, canvas.height / source.height);
+    final width = source.width * scale;
+    final height = source.height * scale;
+    return Offset(
+      (canvas.width - width) / 2 + (mirrorX ? 1.0 - p.x : p.x) * width,
+      (canvas.height - height) / 2 + p.y * height,
+    );
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (landmarks.length < HandLandmarkIndex.count) return;
 
-    Offset toOffset(HandPoint p) {
-      final x = mirrorX ? (1.0 - p.x) * size.width : p.x * size.width;
-      final y = p.y * size.height;
-      return Offset(x, y);
-    }
+    Offset toOffset(HandPoint p) =>
+        mapToCanvas(p, size, imageSize: imageSize, mirrorX: mirrorX);
 
     // 1. Vẽ các đường nối khung xương
     for (final (startIdx, endIdx) in HandLandmarkIndex.connections) {
@@ -91,6 +114,7 @@ class HandSkeletonPainter extends CustomPainter {
   bool shouldRepaint(covariant HandSkeletonPainter oldDelegate) {
     return oldDelegate.landmarks != landmarks ||
         oldDelegate.scoreResult != scoreResult ||
-        oldDelegate.mirrorX != mirrorX;
+        oldDelegate.mirrorX != mirrorX ||
+        oldDelegate.imageSize != imageSize;
   }
 }

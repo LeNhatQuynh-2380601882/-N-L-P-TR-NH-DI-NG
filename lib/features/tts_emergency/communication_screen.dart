@@ -23,6 +23,9 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
 
   String? _cauThoai;
   bool _laSOS = false;
+
+  /// Cử chỉ đã bật SOS đang chạy, để không kích hoạt lặp khi vẫn giữ tay.
+  String? _maKichHoatSOS;
   bool _dangXuLy = false;
   String? _loi;
 
@@ -42,6 +45,10 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
   }
 
   Future<void> _onGestureDetected(String maNhanDienAI) async {
+    // Camera gửi cùng một cử chỉ ở mỗi khung hình: bỏ qua khi lần trước chưa
+    // xử lý xong để không đọc và lưu lịch sử trùng.
+    if (_dangXuLy) return;
+    if (_laSOS && maNhanDienAI == _maKichHoatSOS) return;
     setState(() {
       _dangXuLy = true;
       _loi = null;
@@ -55,7 +62,11 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
       if (ketQua != null) {
         setState(() {
           _cauThoai = ketQua.cauThoai;
-          _laSOS = ketQua.daKichHoatSOS;
+          // Cử chỉ thường không được tắt cảnh báo: còi chỉ dừng khi bấm nút.
+          if (ketQua.daKichHoatSOS) {
+            _laSOS = true;
+            _maKichHoatSOS = ketQua.maNhanDienAI;
+          }
         });
         _refreshHistoryIfAvailable();
       }
@@ -83,6 +94,7 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
       setState(() {
         _cauThoai = ketQua.cauThoai;
         _laSOS = true;
+        _maKichHoatSOS = ketQua.maNhanDienAI;
       });
       _refreshHistoryIfAvailable();
     } catch (e) {
@@ -166,7 +178,7 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
         width: double.infinity,
         height: expanded ? double.infinity : null,
         color: nenChu,
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
         child: Column(
           mainAxisAlignment:
               expanded ? MainAxisAlignment.center : MainAxisAlignment.start,
@@ -186,14 +198,13 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
               ),
               const SizedBox(height: 10),
             ],
-            if (_dangXuLy) ...[
-              const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-              const SizedBox(height: 8),
-            ],
+            // Luôn chiếm chỗ để khung video phía trên không bị giật.
+            SizedBox(
+              width: 120,
+              height: 4,
+              child: _dangXuLy ? const LinearProgressIndicator() : null,
+            ),
+            const SizedBox(height: 8),
             Text(
               displayText,
               textAlign: TextAlign.center,
@@ -239,7 +250,7 @@ class _CommunicationScreenState extends State<CommunicationScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: _dangXuLy ? null : _triggerQuickSos,
+                      onPressed: _triggerQuickSos,
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFFDC2626),
                         foregroundColor: Colors.white,

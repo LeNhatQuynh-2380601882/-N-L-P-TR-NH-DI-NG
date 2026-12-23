@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/database/database_helper.dart';
+import '../../core/database/seed_data.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/providers/app_settings_provider.dart';
 import '../../core/session/session.dart';
@@ -24,6 +26,19 @@ class _AuthCustomGestureScreenState extends State<AuthCustomGestureScreen> {
   double _speechRate = Session.instance.currentUser?.tocDoDocTTS ?? 0.5;
   bool _testingVoice = false;
 
+  /// Áp dụng tốc độ đọc cho toàn app và lưu lại cho lần mở sau.
+  Future<void> _saveSpeechRate(double rate) async {
+    final session = Session.instance;
+    session.currentUser = (session.currentUser ?? SeedData.nguoiDung.first)
+        .copyWith(tocDoDocTTS: rate);
+    try {
+      await DatabaseHelper.instance
+          .updateSpeechRate(session.currentUserId, rate);
+    } catch (e) {
+      debugPrint('Lưu tốc độ đọc thất bại: $e');
+    }
+  }
+
   Future<void> _testVoice(AppStrings strings) async {
     setState(() => _testingVoice = true);
     try {
@@ -33,6 +48,7 @@ class _AuthCustomGestureScreenState extends State<AuthCustomGestureScreen> {
           'Hello, this is a voice preview from HandSpeak.',
         ),
         speechRate: _speechRate,
+        languageCode: strings.t('vi-VN', 'en-US'),
       );
     } catch (e) {
       debugPrint('Thử giọng đọc thất bại: $e');
@@ -185,6 +201,7 @@ class _AuthCustomGestureScreenState extends State<AuthCustomGestureScreen> {
                               label: _speechRate.toStringAsFixed(1),
                               onChanged: (v) =>
                                   setState(() => _speechRate = v),
+                              onChangeEnd: _saveSpeechRate,
                             ),
                           ),
                           Text(
