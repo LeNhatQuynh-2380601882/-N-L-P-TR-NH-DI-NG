@@ -193,6 +193,38 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
     );
   }
 
+  Widget _buildThumbnail(
+    ThemeData theme,
+    KyHieu sign,
+    bool isSos,
+    bool hasAi,
+  ) {
+    final fallback = CircleAvatar(
+      radius: 26,
+      backgroundColor: isSos
+          ? const Color(0xFFDC2626)
+          : theme.colorScheme.primaryContainer,
+      child: Icon(
+        isSos
+            ? Icons.warning_amber
+            : (hasAi ? Icons.pan_tool : Icons.sign_language),
+        color: isSos ? Colors.white : theme.colorScheme.onPrimaryContainer,
+      ),
+    );
+    final url = sign.urlHinhMinhHoa;
+    if (url == null) return fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image.asset(
+        url,
+        width: 52,
+        height: 52,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      ),
+    );
+  }
+
   Widget _buildSignCard(BuildContext context, KyHieu sign) {
     final theme = Theme.of(context);
     final isSos = sign.mucDoKhanCap;
@@ -200,26 +232,38 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
 
     return Card(
       child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: isSos
-              ? const Color(0xFFDC2626)
-              : theme.colorScheme.primaryContainer,
-          child: Icon(
-            isSos
-                ? Icons.warning_amber
-                : (hasAi ? Icons.pan_tool : Icons.sign_language),
-            color: isSos
-                ? Colors.white
-                : theme.colorScheme.onPrimaryContainer,
-          ),
-        ),
-        title: Text(
-          sign.tenKyHieu,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        leading: _buildThumbnail(theme, sign, isSos, hasAi),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                sign.tenKyHieu,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (isSos) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDC2626),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  AppStrings.of(context).dictEmergencyBadge,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
         subtitle: Text(
           sign.yNghiaMacDinh,

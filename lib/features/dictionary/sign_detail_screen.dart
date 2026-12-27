@@ -5,6 +5,7 @@ import '../../core/models/models.dart';
 import '../../core/session/session.dart';
 import '../../core/widgets/responsive_layout.dart';
 import '../hand_tracking/data/default_gesture_templates.dart';
+import '../hand_tracking/models/gesture_template.dart';
 import '../hand_tracking/widgets/template_guide_painter.dart';
 import '../tts_emergency/tts_service.dart';
 
@@ -59,15 +60,15 @@ class _SignDetailScreenState extends State<SignDetailScreen> {
         borderRadius: BorderRadius.circular(16),
       ),
       clipBehavior: Clip.antiAlias,
-      child: template != null
-          ? CustomPaint(painter: TemplateGuidePainter(template: template))
-          : (widget.kyHieu.urlHinhMinhHoa != null
-              ? Image.asset(
-                  widget.kyHieu.urlHinhMinhHoa!,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => _placeholderIcon(theme),
-                )
-              : _placeholderIcon(theme)),
+      // Ưu tiên ảnh minh họa trong assets/images/; nếu thiếu ảnh thì dùng
+      // khung hướng dẫn vẽ tay (nếu có mẫu AI), cuối cùng là icon mặc định.
+      child: widget.kyHieu.urlHinhMinhHoa != null
+          ? Image.asset(
+              widget.kyHieu.urlHinhMinhHoa!,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => _fallbackVisual(theme, template),
+            )
+          : _fallbackVisual(theme, template),
     );
 
     final details = Column(
@@ -194,6 +195,13 @@ class _SignDetailScreenState extends State<SignDetailScreen> {
               ),
       ),
     );
+  }
+
+  Widget _fallbackVisual(ThemeData theme, GestureTemplate? template) {
+    if (template != null) {
+      return CustomPaint(painter: TemplateGuidePainter(template: template));
+    }
+    return _placeholderIcon(theme);
   }
 
   Widget _placeholderIcon(ThemeData theme) {
